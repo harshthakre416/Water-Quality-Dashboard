@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dynamic Water Quality Dashboard</title>
+<!-- ECharts library -->
+<script src="https://cdn.jsdelivr.net/npm/echarts@5"></script>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Google Fonts (Inter) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- === CSS STYLES === -->
+<style>
+  /* ECharts container ko default height */
+  .chart-box {
+    width: 100%; 
+    height: 400px; 
+    margin-bottom: 20px;
+  }
+  /* Table input fields ko dark mode ke liye style */
+  input {
+    border: none;
+    background: transparent;
+    width: 100%;
+    padding: 10px 8px; /* Thoda spacing */
+    transition: background-color 0.2s ease;
+    color: #e5e7eb; /* Light text for dark bg */
+  }
+  input::placeholder {
+    color: #9ca3af;
+  }
+  input:focus {
+    background-color: #374151; /* Darker focus */
+    outline: none;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    border-radius: 4px;
+  }
+  /* Table cells mein structured padding */
+  td, th {
+    padding: 4px; /* Cell padding kam kiya */
+    border: 1px solid #374151; /* Darker border */
+    text-align: left;
+  }
+  th {
+    padding: 12px 8px; /* Header padding */
+  }
+  /* Body ke liye custom font aur dark theme */
+  body {
+    font-family: 'Inter', sans-serif;
+    background-color: #111827; /* Dark gray background */
+    color: #d1d5db; /* Default light text */
+  }
+  /* Gemini Modal ke liye */
+  #gemini-modal {
+    transition: opacity 0.3s ease;
+  }
+  /* Loading spinner */
+  .loader {
+    border-top-color: #3498db;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  /* Table cells mein transition */
+  td {
+    transition: background-color 0.3s ease, border-color 0.3s ease;
+  }
+   /* Key Metric Card Colors */
+  .stat-card-healthy {
+    background-color: #052e16; /* Dark Green */
+    border-color: #166534;
+  }
+  .stat-card-unsafe {
+    background-color: #450a0a; /* Dark Red */
+    border-color: #991b1b;
+  }
+  .stat-card-poor {
+    background-color: #422006; /* Dark Yellow/Orange */
+    border-color: #92400e;
+  }
+  .stat-card-info {
+    background-color: #0c2447; /* Dark Blue */
+    border-color: #1d4ed8;
+  }
+  
+  /* Clickable Card Style */
+  .stat-card-clickable {
+    transition: all 0.2s ease-in-out;
+  }
+  .stat-card-clickable:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  }
+</style>
+
+</head>
+<body class="bg-gray-900 text-gray-200">
+
+  <!-- Main Content Area -->
+  <div class="flex-1 flex flex-col overflow-hidden">
+    
+    <!-- Header -->
+    <header class="bg-gray-800 shadow-lg z-10">
+      <div class="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-4">
+        
+        <h1 class="text-xl sm:text-2xl font-semibold text-white text-center sm:text-left">
+          Water Quality Dashboard
+        </h1>
+        
+        <!-- ==== MOVED BUTTONS BACK HERE ==== -->
+        <div class="flex gap-2 sm:gap-4">
+          <button onclick="generateCharts()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-3 sm:px-6 rounded-lg shadow-lg transition duration-300 ease-in-out transform hover:scale-105 text-sm sm:text-base">
+            📊 Generate
+          </button>
+          <button onclick="analyzeData()" class="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-2 px-3 sm:px-6 rounded-lg shadow-lg transition duration-300 ease-in-out transform hover:scale-105 text-sm sm:text-base">
+            ✨ AI Suggestions
+          </button>
+        </div>
+        <!-- ================================== -->
+
+      </div>
+    </header>
+
+    <!-- Scrollable Main Content -->
+    <main class="flex-1 overflow-x-hidden overflow-y-auto bg-gray-900 p-4 sm:p-6">
+      
+      <!-- ==== KEY METRICS CARDS (Dark Theme) ==== -->
+      <div class="mb-8">
+        <h2 class="text-2xl font-semibold text-white mb-4">Key Metrics</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          
+          <!-- Card 1: Total Samples (Informational Blue) -->
+          <button onclick="filterTable('all')" id="card-total-samples" class="stat-card-info stat-card-clickable border p-6 rounded-lg shadow-lg flex items-center justify-between text-left">
+            <div>
+              <p class="text-sm font-medium text-blue-400">Total Samples</p>
+              <p id="stat-total-samples" class="text-3xl font-bold text-white">0</p>
+              <p id="stat-total-percent" class="text-sm font-medium text-blue-400">&nbsp;</p> <!-- Placeholder for alignment -->
+            </div>
+            <div class="bg-blue-900 text-blue-300 p-3 rounded-full">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            </div>
+          </button>
+          
+          <!-- Card 2: Unsafe Turbidity (Danger Red) -->
+          <button onclick="filterTable('unsafe')" id="card-unsafe" class="bg-gray-800 stat-card-clickable border border-gray-700 p-6 rounded-lg shadow-lg flex items-center justify-between text-left">
+            <div>
+              <p class="text-sm font-medium text-red-400">Unsafe Locations</p>
+              <p id="stat-unsafe" class="text-3xl font-bold text-white">0</p>
+              <p id="stat-unsafe-percent" class="text-sm font-medium text-red-400">(0% unsafe)</p>
+            </div>
+            <div class="bg-red-900 text-red-300 p-3 rounded-full">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.876c1.035 0 1.848-.932 1.572-1.916L19.5 10.084c-.276-1.033-1.277-1.732-2.348-1.732h-1.304c-.381 0-.74-.158-1.012-.43l-1.63-1.63C12.83 6.095 12.42 6 12 6s-.83.095-1.206.322l-1.63 1.63c-.272.272-.63.43-1.012.43H6.848c-1.07 0-2.072.699-2.348 1.732L2.072 17.084C1.796 18.068 2.61 19 3.646 19z"></path></svg>
+            </div>
+          </button>
+
+          <!-- Card 3: Poor DO (Warning Yellow) -->
+          <button onclick="filterTable('poor')" id="card-poor-do" class="bg-gray-800 stat-card-clickable border border-gray-700 p-6 rounded-lg shadow-lg flex items-center justify-between text-left">
+            <div>
+              <p class="text-sm font-medium text-yellow-400">Poor DO Locations</p>
+              <p id="stat-poor-do" class="text-3xl font-bold text-white">0</p>
+              <p id="stat-poor-do-percent" class="text-sm font-medium text-yellow-400">(0% poor)</p>
+            </div>
+            <div class="bg-yellow-900 text-yellow-300 p-3 rounded-full">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.43c-.428 1.432-1.07 2.788-1.928 3.99A9.01 9.01 0 0112 21c-1.93 0-3.728-.6-5.14-1.66A9.03 9.03 0 014.57 15.43M5.1 10.57C6.17 9.5 7.44 8.7 9 8.25c.313-.093.63-.16.95-.22C10.63 8 11.31 8 12 8s1.37.03 2.05.08c.32.06.637.127.95.22 1.56.45 2.83 1.25 3.9 2.32"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v5"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.636 5.636l3.536 3.536M14.828 9.172l3.536-3.536"></path></svg>
+            </div>
+          </button>
+
+          <!-- Card 4: Good Locations (Healthy Green) -->
+          <button onclick="filterTable('healthy')" id="card-good" class="bg-gray-800 stat-card-clickable border border-gray-700 p-6 rounded-lg shadow-lg flex items-center justify-between text-left">
+            <div>
+              <p class="text-sm font-medium text-green-400">Healthy Locations</p>
+              <p id="stat-good" class="text-3xl font-bold text-white">0</p>
+              <p id="stat-good-percent" class="text-sm font-medium text-green-400">(0% healthy)</p>
+            </div>
+            <div class="bg-green-900 text-green-300 p-3 rounded-full">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10h4.764c.548 0 .974.487.908 1.028l-1.7 8a.998.998 0 01-1.028.972H10M6 18H3.236c-.548 0-.974-.487-.908-1.028l1.7-8A.998.998 0 015.056 8H10m0 10V4m0 0l-3 3m3-3l3 3"></path></svg>
+            </div>
+          </button>
+
+        </div>
+      </div>
+      
+      <!-- Data Entry Section -->
+      <div class="bg-gray-800 p-4 sm:p-6 rounded-lg shadow-lg mb-8">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+            <div>
+                <h2 class="text-2xl font-semibold text-white">Master Data Entry</h2>
+                <p class="text-gray-400">Ek hi jagah saara data enter karein.</p>
+            </div>
+            <!-- ==== SIMPLIFIED BUTTON GROUP ==== -->
+            <div class="flex flex-col sm:flex-row gap-2 sm:gap-4 w-full sm:w-auto">
+              <button id="addRowBtn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-300 ease-in-out w-full sm:w-auto">
+                  + Add Sample
+              </button>
+              
+              <!-- ==== "Load Sample Data" button ko HATA diya gaya hai ==== -->
+              
+              <button onclick="filterTable('all')" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 px-3 rounded-lg shadow-md transition duration-300 ease-in-out text-sm w-full sm:w-auto">
+                Clear Filter
+              </button>
+              <!-- ================================== -->
+            </div>
+        </div>
+        
+        <div class="overflow-x-auto rounded-lg border border-gray-700">
+            <table id="masterTable" class="w-full min-w-max">
+                <thead class="bg-gray-700">
+                    <tr>
+                        <th class="p-3 text-sm font-semibold text-gray-300">Date</th>
+                        <th class="p-3 text-sm font-semibold text-gray-300">Location</th>
+                        <th class="p-3 text-sm font-semibold text-blue-400">pH</th>
+                        <th class="p-3 text-sm font-semibold text-green-400">Turbidity (NTU)</th>
+                        <th class="p-3 text-sm font-semibold text-purple-400">DO (mg/L)</th>
+                    </tr>
+                </thead>
+                <tbody id="masterTbody" class="bg-gray-800 divide-y divide-gray-700">
+                    <!-- 2 Default khaali rows, jaisa Harsh ne suggest kiya, user ko guide karne ke liye -->
+                    <tr id="row-0" data-status="none">
+                        <td><input placeholder="e.g., 2024-11-15" value=""></td>
+                        <td><input placeholder="e.g., Gondia Lake" value=""></td>
+                        <td><input placeholder="e.g., 7.1" value=""></td>
+                        <td><input placeholder="e.g., 0.9" value=""></td>
+                        <td><input placeholder="e.g., 7.5" value=""></td>
+                    </tr>
+                    <tr id="row-1" data-status="none">
+                        <td><input placeholder="Date" value=""></td>
+                        <td><input placeholder="Location" value=""></td>
+                        <td><input placeholder="pH" value=""></td>
+                        <td><input placeholder="Turbidity (NTU)" value=""></td>
+                        <td><input placeholder="DO (mg/L)" value=""></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+      </div>
+
+      <!-- Chart Output Section -->
+      <div class="bg-gray-800 p-4 sm:p-6 rounded-lg shadow-lg">
+        <h2 class="text-2xl font-semibold text-white mb-6">Visualizations</h2>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          
+          <!-- pH Bar Chart -->
+          <div class="border border-gray-700 p-4 rounded-lg shadow-inner bg-gray-900">
+            <h3 class="text-xl font-semibold text-blue-400 mb-2">pH Bar Chart (Acidity)</h3>
+            <div id="phChart" class="chart-box"></div>
+          </div>
+
+          <!-- Turbidity Bar Chart -->
+          <div class="border border-gray-700 p-4 rounded-lg shadow-inner bg-gray-900">
+            <h3 class="text-xl font-semibold text-green-400 mb-2">Turbidity Bar Chart (Clarity)</h3>
+            <div id="turbidityChart" class="chart-box"></div>
+          </div>
+
+          <!-- DO Bar Chart (Full Width) -->
+          <div class="border border-gray-700 p-4 rounded-lg shadow-inner bg-gray-900 lg:col-span-2">
+            <h3 class="text-xl font-semibold text-purple-400 mb-2">Dissolved Oxygen (DO) Bar Chart (Water Health)</h3>
+            <div id="doChart" class="chart-box"></div>
+          </div>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==== GEMINI MODAL (Dark Theme) ==== -->
+  <div id="gemini-modal" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 hidden z-50">
+    <div class="bg-gray-800 rounded-lg shadow-2xl w-full max-w-2xl border border-gray-700">
+      <!-- Modal Header -->
+      <div class="flex justify-between items-center border-b border-gray-700 p-5">
+        <h3 id="modal-title" class="text-2xl font-semibold text-white">AI Analysis & Suggestions</h3>
+        <button onclick="closeModal()" class="text-gray-400 hover:text-white">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <!-- Modal Body -->
+      <div id="modal-body" class="p-6 max-h-[60vh] overflow-y-auto">
+        <!-- Loading Spinner -->
+        <div id="modal-loader" class="flex flex-col items-center justify-center p-10">
+          <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-12 w-12 mb-4"></div>
+          <p id="modal-loader-text" class="text-gray-400 text-lg">AI aapke data ko analyze kar raha hai... Please wait...</p>
+        </div>
+        <!-- Result Content -->
+        <div id="modal-result" class="hidden">
+          <pre id="gemini-response" class="bg-gray-900 p-4 rounded-lg text-gray-300 whitespace-pre-wrap" style="font-family: 'Inter', sans-serif; line-height: 1.6;"></pre>
+        </div>
+      </div>
+      <!-- Modal Footer -->
+      <div class="border-t border-gray-700 p-4 bg-gray-800 rounded-b-lg text-right">
+        <button onclick="closeModal()" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-5 rounded-lg transition-colors">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+<!-- === JAVASCRIPT (Waapas ek file mein merge kar diya) === -->
+<script>
+// ==== PURE LOGIC (from utils.js) ====
+
+// 1. pH ke liye color aur status function
+function getPhVisuals(pH) {
+  let color;
+  let status;
+  if (pH >= 0 && pH < 6.5) {
+    color = '#ff6347'; // Reddish for Acidic
+    status = 'ACIDIC';
+  } else if (pH >= 6.5 && pH <= 7.5) {
+    color = '#3cb371'; // Greenish for Neutral/Good
+    status = 'NEUTRAL (GOOD)';
+  } else if (pH > 7.5 && pH <= 14) {
+    color = '#4169e1'; // Bluish for Alkaline
+    status = 'ALKALINE';
+  } else {
+    color = '#cccccc'; // Grey for invalid/out of range
+    status = 'UNKNOWN';
+  }
+  return { color, status };
+}
+
+// 2. Turbidity ke liye color aur status function
+function getTurbidityVisuals(ntu) {
+  let color;
+  let status;
+  // WHO standards for drinking water
+  if (ntu >= 0 && ntu <= 1) {
+    color = '#3cb371'; // Green
+    status = 'EXCELLENT';
+  } else if (ntu > 1 && ntu <= 5) {
+    color = '#ffc107'; // Yellow
+    status = 'FAIR';
+  } else if (ntu > 5) {
+    color = '#ff6347'; // Red
+    status = 'UNSAFE';
+  } else {
+    color = '#cccccc';
+    status = 'UNKNOWN';
+  }
+  return { color, status };
+}
+
+// 3. DO ke liye color aur status function
+function getDoVisuals(DO) {
+  let color;
+  let status;
+  // Environmental standards for fish life
+  if (DO >= 6) {
+    color = '#3cb371'; // Green
+    status = 'GOOD (Healthy)';
+  } else if (DO >= 4 && DO < 6) {
+    color = '#ffc107'; // Yellow
+    status = 'FAIR (Stressed)';
+  } else if (DO < 4) {
+    color = '#ff6347'; // Red
+    status = 'POOR (Polluted)';
+  } else {
+    color = '#cccccc';
+    status = 'UNKNOWN';
+  }
+  return { color, status };
+}
+
+// 4. ROW STYLE FUNCTION (Dark Mode)
+function getOverallRowStyle(phStatus, turbidityStatus, doStatus) {
+    // Priority: Danger (Unsafe) > Pollution (Poor) > Perfect (Healthy) > Warning (Fair/Acidic/Alkaline)
+    if (turbidityStatus === 'UNSAFE') {
+        return { base: 'bg-red-900/50', border: 'border-l-4 border-red-500' }; // Danger
+    }
+    if (doStatus === 'POOR') {
+        return { base: 'bg-yellow-900/50', border: 'border-l-4 border-yellow-500' }; // Pollution
+    }
+    if (phStatus === 'NEUTRAL (GOOD)' && turbidityStatus === 'EXCELLENT' && doStatus === 'GOOD (Healthy)') {
+        return { base: 'bg-green-900/50', border: 'border-l-4 border-green-500' }; // Perfect
+    }
+    if (turbidityStatus === 'FAIR' || doStatus === 'FAIR (Stressed)' || phStatus === 'ACIDIC' || phStatus === 'ALKALINE') {
+        return { base: 'bg-gray-700/60', border: 'border-l-4 border-gray-500' }; // Warning/Attention
+    }
+    return { base: 'bg-gray-800', border: 'border-l-4 border-transparent' }; // Default
+}
+
+// 5. NEW: OVERALL ROW STATUS (Simple)
+function getOverallRowStatus(phStatus, turbidityStatus, doStatus) {
+    if (turbidityStatus === 'UNSAFE') return 'unsafe';
+    if (doStatus === 'POOR') return 'poor';
+    if (phStatus === 'NEUTRAL (GOOD)' && turbidityStatus === 'EXCELLENT' && doStatus === 'GOOD (Healthy)') return 'healthy';
+    return 'fair'; // Any other non-perfect state
+}
+
+
+// ==== MAIN LOGIC (from main.js) ====
+
+// Chart instances ko store karne ke liye global variables
+let phChart, turbidityChart, doChart;
+let rowCounter = 2; // Counter ko 2 se start kiya (kyunki 2 rows pehle se hain)
+
+// ==== GEMINI MODAL IDs ====
+const modal = document.getElementById('gemini-modal');
+const modalLoader = document.getElementById('modal-loader');
+const modalResult = document.getElementById('modal-result');
+const geminiResponseEl = document.getElementById('gemini-response');
+const modalTitle = document.getElementById('modal-title');
+const modalLoaderText = document.getElementById('modal-loader-text');
+
+// Window load hone par charts ko initialize karna
+window.onload = function() {
+  // Chart instances ko create karna (NEW: 'dark' theme added)
+  phChart = echarts.init(document.getElementById("phChart"), 'dark');
+  turbidityChart = echarts.init(document.getElementById("turbidityChart"), 'dark');
+  doChart = echarts.init(document.getElementById("doChart"), 'dark');
+
+  // "Add Row" button ko event listener lagana
+  document.getElementById("addRowBtn").addEventListener("click", addRow);
+
+  // Page load par pehli baar charts generate karna (placeholder data ke sath)
+  generateCharts();
+  
+  // Resize listener for charts
+  window.addEventListener('resize', () => {
+      phChart.resize();
+      turbidityChart.resize();
+      doChart.resize();
+  });
+};
+
+// Table mein nayi row add karne ka function
+function addRow() {
+  const tbody = document.getElementById("masterTbody");
+  const newRow = document.createElement("tr");
+  newRow.id = `row-${rowCounter}`; // Assign unique ID
+  newRow.setAttribute('data-status', 'none'); // Set default status
+  newRow.innerHTML = `
+    <td><input placeholder="Date" value=""></td>
+    <td><input placeholder="Location" value=""></td>
+    <td><input placeholder="pH" value=""></td>
+    <td><input placeholder="Turbidity (NTU)" value=""></td>
+    <td><input placeholder="DO (mg/L)" value=""></td>
+  `;
+  tbody.appendChild(newRow);
+  rowCounter++; // Increment counter
+}
+
+// ---- MAIN CHART GENERATION FUNCTION ----
+function generateCharts() {
+  
+  // 1. Master table se saara data nikalna
+  const rows = document.querySelectorAll("#masterTbody tr");
+  let locations = [];
+  let phValues = [];
+  let turbidityValues = [];
+  let doValues = [];
+
+  // Stat counters - initialize
+  let unsafeTurbidityCount = 0;
+  let poorDoCount = 0;
+  let healthyCount = 0;
+  let totalSamples = 0;
+
+
+  // Har row ke through loop karna
+  for (let i = 0; i < rows.length; i++) {
+    const tr = rows[i]; // Get the <tr> element
+    const tds = tr.querySelectorAll("td input");
+    const allTds = tr.querySelectorAll('td'); // Get all <td> elements
+
+    const location = tds.length > 1 ? tds[1].value : '';
+    const ph = tds.length > 2 ? parseFloat(tds[2].value) : NaN;
+    const turbidity = tds.length > 3 ? parseFloat(tds[3].value) : NaN;
+    const doVal = tds.length > 4 ? parseFloat(tds[4].value) : NaN;
+
+    // Agar location hai, tabhi data ko arrays mein push karna
+    if (location && !isNaN(ph) && !isNaN(turbidity) && !isNaN(doVal)) {
+      locations.push(location);
+      phValues.push(ph);
+      turbidityValues.push(turbidity);
+      doValues.push(doVal);
+
+      // Stats ko update karna
+      totalSamples++;
+      
+      const phStatus = getPhVisuals(ph).status;
+      const turbidityStatus = getTurbidityVisuals(turbidity).status;
+      const doStatus = getDoVisuals(doVal).status;
+      
+      // NEW: Set overall status for filtering
+      const overallStatus = getOverallRowStatus(phStatus, turbidityStatus, doStatus);
+      tr.setAttribute('data-status', overallStatus);
+
+      // ==== NEW: APPLY ROW STYLE ====
+      const style = getOverallRowStyle(phStatus, turbidityStatus, doStatus);
+      allTds.forEach((td, index) => {
+          // Remove old styles
+          td.classList.remove('bg-red-900/50', 'border-l-4', 'border-red-500', 
+                               'bg-yellow-900/50', 'border-yellow-500', 
+                               'bg-green-900/50', 'border-green-500', 
+                               'bg-gray-700/60', 'border-gray-500',
+                               'bg-gray-800', 'border-transparent');
+          
+          // Add new styles
+          style.base.split(' ').forEach(cls => td.classList.add(cls));
+          if (index === 0) {
+              style.border.split(' ').forEach(cls => td.classList.add(cls));
+          } else if (index > 0) {
+              // Ensure other cells don't have the left border
+              td.classList.add('border-l-0'); 
+          }
+      });
+      // ==============================
+
+      // Check for "Unsafe"
+      if (turbidityStatus === 'UNSAFE') {
+        unsafeTurbidityCount++;
+      }
+      // Check for "Poor"
+      if (doStatus === 'POOR') {
+        poorDoCount++;
+      }
+      // Check for "Healthy" (Strict)
+      if (phStatus === 'NEUTRAL (GOOD)' && turbidityStatus === 'EXCELLENT' && doStatus === 'GOOD (Healthy)') {
+        healthyCount++;
+      }
+    } else {
+        // Row is invalid or empty, reset to default style
+        tr.setAttribute('data-status', 'none'); // Set status for filtering
+        allTds.forEach((td, index) => {
+            td.classList.remove('bg-red-900/50', 'border-l-4', 'border-red-500', 
+                               'bg-yellow-900/50', 'border-yellow-500', 
+                               'bg-green-900/50', 'border-green-500', 
+                               'bg-gray-700/60', 'border-gray-500',
+                               'border-transparent');
+            td.classList.add('bg-gray-800');
+            if (index === 0) {
+                td.classList.add('border-l-4', 'border-transparent');
+            }
+        });
+    }
+  }
+
+  // ==== 1.5. KEY METRICS CARDS KO UPDATE KARNA ====
+  document.getElementById('stat-total-samples').textContent = totalSamples;
+  document.getElementById('stat-unsafe').textContent = unsafeTurbidityCount;
+  document.getElementById('stat-poor-do').textContent = poorDoCount;
+  document.getElementById('stat-good').textContent = healthyCount;
+
+  // NEW: Calculate and display percentages
+  const calcPercent = (count) => totalSamples === 0 ? 0 : Math.round((count / totalSamples) * 100);
+  
+  // UPDATE: Total Samples card se redundant percentage hataya
+  document.getElementById('stat-total-percent').innerHTML = '&nbsp;'; // Blank space for alignment
+  
+  // UPDATE: Specific percentages add kiye
+  document.getElementById('stat-unsafe-percent').textContent = `(${calcPercent(unsafeTurbidityCount)}% unsafe)`;
+  document.getElementById('stat-poor-do-percent').textContent = `(${calcPercent(poorDoCount)}% poor)`;
+  document.getElementById('stat-good-percent').textContent = `(${calcPercent(healthyCount)}% healthy)`;
+
+
+  // Update card colors
+  const unsafeCard = document.getElementById('card-unsafe');
+  const poorDoCard = document.getElementById('card-poor-do');
+  const goodCard = document.getElementById('card-good');
+
+  // Reset all to default
+  unsafeCard.className = 'bg-gray-800 stat-card-clickable border border-gray-700 p-6 rounded-lg shadow-lg flex items-center justify-between text-left';
+  poorDoCard.className = 'bg-gray-800 stat-card-clickable border border-gray-700 p-6 rounded-lg shadow-lg flex items-center justify-between text-left';
+  goodCard.className = 'bg-gray-800 stat-card-clickable border border-gray-700 p-6 rounded-lg shadow-lg flex items-center justify-between text-left';
+
+  // Apply danger/warning/success colors
+  if (unsafeTurbidityCount > 0) {
+    unsafeCard.className = unsafeCard.className.replace('bg-gray-800 border-gray-700', 'stat-card-unsafe');
+  }
+  if (poorDoCount > 0) {
+    poorDoCard.className = poorDoCard.className.replace('bg-gray-800 border-gray-700', 'stat-card-poor');
+  }
+  if (healthyCount > 0) {
+    goodCard.className = goodCard.className.replace('bg-gray-800 border-gray-700', 'stat-card-healthy');
+  }
+
+
+  // 2. pH Bar Chart (Smart)
+  const phColors = phValues.map(value => getPhVisuals(value).color);
+  const phStatuses = phValues.map(value => getPhVisuals(value).status);
+
+  phChart.setOption({
+    tooltip: { 
+        trigger: 'axis',
+        formatter: (params) => {
+            let dataIndex = params[0].dataIndex;
+            let value = phValues[dataIndex];
+            let status = getPhVisuals(value).status;
+            return `Location: ${locations[dataIndex]}<br/>` +
+                   `pH Value: ${value}<br/>` +
+                   `Status: <strong>${status}</strong>`;
+        }
+    },
+    xAxis: { type: 'category', data: locations, name: 'Location' },
+    yAxis: { type: 'value', name: 'pH Value' },
+    series: [{
+      data: phValues.map((value, index) => ({
+          value: value,
+          itemStyle: { color: phColors[index] },
+          label: {
+              show: true,
+              position: 'top',
+              formatter: (params) => phStatuses[params.dataIndex],
+              color: '#e5e7eb',
+              fontWeight: 'bold'
+          }
+      })),
+      type: 'bar',
+      showBackground: true,
+      backgroundStyle: { color: 'rgba(180, 180, 180, 0.2)' }
+    }]
+  });
+
+  // 3. Turbidity Bar Chart (Smart)
+  const turbidityColors = turbidityValues.map(value => getTurbidityVisuals(value).color);
+  const turbidityStatuses = turbidityValues.map(value => getTurbidityVisuals(value).status);
+
+  turbidityChart.setOption({
+    tooltip: { 
+        trigger: 'axis',
+        formatter: (params) => {
+            let dataIndex = params[0].dataIndex;
+            let value = turbidityValues[dataIndex];
+            let status = getTurbidityVisuals(value).status;
+            return `Location: ${locations[dataIndex]}<br/>` +
+                   `Turbidity: ${value} NTU<br/>` +
+                   `Status: <strong>${status}</strong>`;
+        }
+    },
+    xAxis: { type: 'category', data: locations, name: 'Location' },
+    yAxis: { type: 'value', name: 'Turbidity (NTU)' },
+    series: [{
+      data: turbidityValues.map((value, index) => ({
+          value: value,
+          itemStyle: { color: turbidityColors[index] },
+          label: {
+              show: true,
+              position: 'top',
+              formatter: (params) => turbidityStatuses[params.dataIndex],
+              color: '#e5e7eb',
+              fontWeight: 'bold'
+          }
+      })),
+      type: 'bar',
+      showBackground: true,
+      backgroundStyle: { color: 'rgba(180, 180, 180, 0.2)' }
+    }]
+  });
+
+  // 4. DO Bar Chart (Smart)
+  const doColors = doValues.map(value => getDoVisuals(value).color);
+  const doStatuses = doValues.map(value => getDoVisuals(value).status);
+
+  doChart.setOption({
+    tooltip: { 
+        trigger: 'axis',
+        formatter: (params) => {
+            let dataIndex = params[0].dataIndex;
+            let value = doValues[dataIndex];
+            let status = getDoVisuals(value).status;
+            return `Location: ${locations[dataIndex]}<br/>` +
+                   `DO: ${value} mg/L<br/>` +
+                   `Status: <strong>${status}</strong>`;
+        }
+    },
+    xAxis: { type: 'category', data: locations, name: 'Location' },
+    yAxis: { type: 'value', name: 'DO (mg/L)' },
+    series: [{
+      data: doValues.map((value, index) => ({
+          value: value,
+          itemStyle: { color: doColors[index] },
+          label: {
+              show: true,
+              position: 'top',
+              formatter: (params) => doStatuses[params.dataIndex],
+              color: '#e5e7eb',
+              fontWeight: 'bold'
+          }
+      })),
+      type: 'bar',
+      showBackground: true,
+      backgroundStyle: { color: 'rgba(180, 180, 180, 0.2)' }
+    }]
+  });
+  
+  // NEW: Reset filter after generating charts
+  filterTable('all');
+}
+
+// ==== NEW: FILTER TABLE FUNCTION ====
+function filterTable(filterType) {
+    const rows = document.querySelectorAll("#masterTbody tr");
+    rows.forEach(row => {
+        const status = row.getAttribute('data-status');
+        if (filterType === 'all' || status === 'none' || status === filterType) {
+            row.style.display = ''; // Row ko dikhao
+        } else {
+            row.style.display = 'none'; // Row ko chhupao
+        }
+    });
+}
+
+
+// ==== API LOGIC (from api.js) ====
+
+// Modal ko close karna
+function closeModal() {
+  modal.classList.add('hidden');
+}
+
+// Data ko analyze karne ke liye main function
+async function analyzeData() {
+  // 1. Modal dikhana aur loader set karna (for Analysis)
+  modalTitle.textContent = "✨ AI Analysis & Suggestions";
+  modalLoaderText.textContent = "AI aapke data ko analyze kar raha hai... Please wait...";
+  modal.classList.remove('hidden');
+  modalLoader.classList.remove('hidden');
+  modalResult.classList.add('hidden');
+  geminiResponseEl.textContent = '';
+
+  // 2. Table se data collect karna
+  let dataSummary = [];
+  const rows = document.querySelectorAll("#masterTbody tr");
+
+  for (let i = 0; i < rows.length; i++) {
+    const tds = rows[i].querySelectorAll("td input");
+    const location = tds[1].value;
+    const ph = parseFloat(tds[2].value);
+    const turbidity = parseFloat(tds[3].value);
+    const doVal = parseFloat(tds[4].value);
+
+    if (location && !isNaN(ph) && !isNaN(turbidity) && !isNaN(doVal)) {
+      dataSummary.push(
+        `Location: ${location} - pH: ${ph} (${getPhVisuals(ph).status}), Turbidity: ${turbidity} NTU (${getTurbidityVisuals(turbidity).status}), DO: ${doVal} mg/L (${getDoVisuals(doVal).status})`
+      );
+    }
+  }
+
+  if (dataSummary.length === 0) {
+    geminiResponseEl.textContent = "Error: Please enter some valid data in the table first.";
+    modalLoader.classList.add('hidden');
+    modalResult.classList.remove('hidden');
+    return;
+  }
+
+  // 3. Gemini ke liye Prompt banana
+  const prompt = `
+    Tum ek water quality expert (paani ki gunavatta ke visheshagya) ho.
+    Mere paas Gondia ke kuch areas ka water quality data hai.
+    
+    Mera Data:
+    ${dataSummary.join('\n')}
+
+    Please yeh kaam karo:
+    1.  **Overall Summary:** Ek chhota paragraph (3-4 lines) mein poore data ki overall situation ko summarize karo. Aas paas ke logon ko dhyan mein rakh kar, aasan bhasha ka prayog karo.
+    2.  **Actionable Suggestions:** Har us location ke liye jiska status 'FAIR', 'POOR', 'UNSAFE', 'ACIDIC', ya 'ALKALINE' hai, ek simple, actionable suggestion do (e.g., "Paani ko ubaal kar piye", "Local authorities ko inform karein", "Pipes check karwayein").
+    3.  **Positive Points:** Jin locations ka status 'EXCELLENT' ya 'GOOD' hai, unki tareef karo.
+
+    Response ko acche se format karna. Headings ke liye '*' ka use karna.
+  `;
+
+  // 4. Gemini API ko call karna
+  try {
+    const response = await callGeminiAPI(prompt);
+    geminiResponseEl.textContent = response;
+  } catch (error) {
+    console.error(error);
+    geminiResponseEl.textContent = `Error: Analysis fail ho gaya. Kya aap internet se connected hain?\n\n${error.message}`;
+  }
+
+  // 5. Result dikhana
+  modalLoader.classList.add('hidden');
+  modalResult.classList.remove('hidden');
+}
+
+// ==== 'generateSampleData' FUNCTION KO HATA DIYA GAYA HAI ====
+
+// Gemini API call function with exponential backoff
+async function callGeminiAPI(prompt, schema = null) { // Schema parameter abhi bhi hai, lekin use call nahi kiya ja raha
+  const apiKey = "AIzaSyCn33xWSimBHGr-KafcjIG2-pvueIWvELw"; // API key daal di hai
+  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+  
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+  };
+
+  // Schema logic ab 'generateSampleData' ke saath chala gaya hai
+  if (schema) {
+      payload.generationConfig = {
+          responseMimeType: "application/json",
+          responseSchema: schema
+      };
+  }
+
+  let retries = 3;
+  let delay = 1000; // 1 second
+
+  while (retries > 0) {
+    try {
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        throw new Error(`API request failed with status ${response.status}`);
+      }
+
+      const result = await response.json();
+      
+      if (result.candidates && result.candidates[0].content && result.candidates[0].content.parts[0].text) {
+        return result.candidates[0].content.parts[0].text;
+      } else {
+        throw new Error("Invalid response structure from API.");
+      }
+    } catch (error) {
+      console.warn(`API call failed, retrying... (${retries} retries left)`);
+      retries--;
+      if (retries === 0) {
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, delay));
+      delay *= 2; // Exponential backoff
+    }
+  }
+}
+</script>
+
+</body>
+</html>
